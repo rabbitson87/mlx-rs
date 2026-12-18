@@ -1,14 +1,19 @@
 <div align="center">
-<h1><b>mlx-rs</b></h1>
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/oxiglade/mlx-rs/main/assets/mlx-rs-dark.png">
+    <img src="https://raw.githubusercontent.com/oxiglade/mlx-rs/main/assets/mlx-rs.png" alt="mlx-rs" width="400">
+  </picture>
+</h1>
 
 Rust bindings for Apple's mlx machine learning library.
 
 [![Discord](https://img.shields.io/discord/1176807732473495552.svg?color=7289da&&logo=discord)](https://discord.gg/jZvTsxDX49)
 [![Current Crates.io Version](https://img.shields.io/crates/v/mlx-rs.svg)](https://crates.io/crates/mlx-rs)
-[![Documentation](https://img.shields.io/badge/docs-latest-blue)](https://oxideai.github.io/mlx-rs/mlx_rs/)
-[![Test Status](https://github.com/oxideai/mlx-rs/actions/workflows/validate.yml/badge.svg)](https://github.com/oxideai/mlx-rs/actions/workflows/validate.yml)
+[![Documentation](https://img.shields.io/badge/docs-latest-blue)](https://oxiglade.github.io/mlx-rs/mlx_rs/)
+[![Test Status](https://github.com/oxiglade/mlx-rs/actions/workflows/validate.yml/badge.svg)](https://github.com/oxiglade/mlx-rs/actions/workflows/validate.yml)
 [![Blaze](https://runblaze.dev/gh/307493885959233117281096297203102330146/badge.svg)](https://runblaze.dev)
-[![Rust Version](https://img.shields.io/badge/Rust-1.82.0+-blue)](https://releases.rs/docs/1.82.0)
+[![Rust Version](https://img.shields.io/badge/Rust-1.88.0+-blue)](https://releases.rs/docs/1.88.0)
 ![license](https://shields.io/badge/license-MIT%2FApache--2.0-blue)
 
 > **⚠️ Project is in active development - contributors welcome!**
@@ -33,7 +38,7 @@ _[Blaze](https://runblaze.dev) supports this project by providing ultra-fast App
 
 ## Documentation
 
-Due to known limitation of docsrs, we are hosting the documentation on github pages [here](https://oxideai.github.io/mlx-rs/mlx_rs/).
+Due to known limitation of docsrs, we are hosting the documentation on github pages [here](https://oxiglade.github.io/mlx-rs/mlx_rs/).
 
 ## Features
 
@@ -58,8 +63,12 @@ The [examples](examples/) directory contains sample projects demonstrating diffe
 Add this to your `Cargo.toml`:
 ```toml
 [dependencies]
-mlx-rs = "0.21.0"
+mlx-rs = "0.34.0"
 ```
+
+See [mlx-sys build configuration](../mlx-sys/README.md#macos-sdk-and-deployment-target)
+for system Xcode opt-in, deployment targets and NAX kernel requirements.
+Use a [prebuilt MLX](../mlx-sys/README.md#a-prebuilt-mlx) to build with Command Line Tools alone.
 
 ## Feature Flags
 
@@ -119,7 +128,15 @@ We are actively working on improving this API to make it more ergonomic and clos
 
 ## Versioning
 
-For simplicity, the main crate `mls-rs` follows MLX’s versioning, allowing you to easily see which MLX version you’re using under the hood. The `mlx-sys` crate follows the versioning of `mlx-c`, as that is the version from which the API is generated.
+`mlx-rs` follows semver on its own schedule, so a breaking change gets a new minor version whether or not MLX moved. Each release's changelog entry names the MLX version it builds:
+
+| mlx-rs | MLX |
+|---|---|
+| 0.34 | 0.32.2 |
+| 0.33 | 0.32.2 |
+| 0.32 | 0.32.2 |
+
+`mlx-sys` follows the version of `mlx-c` it binds.
 
 ## Community
 
@@ -132,7 +149,7 @@ mlx-rs is currently in active development and can be used to run MLX models in R
 
 ## MSRV
 
-The minimum supported Rust version is 1.83.0.
+The minimum supported Rust version is 1.88.0.
 
 The MSRV is the minimum Rust version that can be used to compile each crate.
 

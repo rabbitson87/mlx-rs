@@ -146,8 +146,7 @@ pub(crate) trait Guarded: Sized {
     {
         // Fast path: instrumentation gated behind a single atomic-relaxed
         // load. Default OFF; cost when disabled = ~2-3 ns/call vs ~30-40
-        // ns/call when bumping counter + locking breakdown map. Class B
-        // optimization (2026-05-11): saves ~0.1 ms/step on 3,000+ op steps.
+        // ns/call when bumping counter + locking breakdown map.
         let instrument = INSTRUMENT_ENABLED.load(Ordering::Relaxed);
         let timing_start = if instrument && OP_TIMING_ENABLED.load(Ordering::Relaxed) {
             Some(std::time::Instant::now())
@@ -162,28 +161,20 @@ pub(crate) trait Guarded: Sized {
         } else {
             None
         };
-        crate::error::INIT_ERR_HANDLER
-            .with(|init| init.call_once(crate::error::setup_mlx_error_handler));
+        crate::error::ensure_mlx_error_handler();
 
         let mut guard = Self::Guard::default();
         let status = f(guard.as_mut_raw_ptr());
         if let (Some(start), Some(c)) = (timing_start, caller_opt) {
             record_op_timing(c, start.elapsed().as_nanos());
         }
+        crate::error::resume_closure_panic();
         match status {
             SUCCESS => {
                 guard.set_init_success(true);
                 guard.try_into_guarded()
             }
-            _ => {
-                // Err(crate::error::get_and_clear_last_mlx_error()
-                // .expect("MLX operation failed but no error was set"))
-                let what = crate::error::get_and_clear_last_mlx_error()
-                    .expect("MLX operation failed but no error was set")
-                    .what;
-                let location = std::panic::Location::caller();
-                Err(Exception { what, location })
-            }
+            _ => Err(crate::error::exception_from_status(status, "MLX operation")),
         }
     }
 }
@@ -521,10 +512,7 @@ impl Guard<crate::Stream> for MaybeUninitStream {
 
     fn try_into_guarded(self) -> Result<crate::Stream, Exception> {
         debug_assert!(self.init_success);
-        Ok(crate::Stream {
-            c_stream: self.ptr,
-            borrowed: false,
-        })
+        Ok(crate::Stream { c_stream: self.ptr })
     }
 }
 
@@ -731,7 +719,21 @@ macro_rules! impl_guarded_for_primitive {
     };
 }
 
-impl_guarded_for_primitive!(bool, u8, u16, u32, u64, i8, i16, i32, i64, f32, f64, ());
+impl_guarded_for_primitive!(
+    bool,
+    u8,
+    u16,
+    u32,
+    u64,
+    usize,
+    i8,
+    i16,
+    i32,
+    i64,
+    f32,
+    f64,
+    ()
+);
 
 impl Guarded for f16 {
     type Guard = float16_t;
@@ -784,5 +786,18 @@ impl Guard<complex64> for __BindgenComplex<f32> {
 
     fn try_into_guarded(self) -> Result<complex64, Exception> {
         Ok(complex64::new(self.re, self.im))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_status_without_diagnostic_returns_exception() {
+        let _ = crate::error::get_and_clear_last_mlx_error();
+        let error = <() as Guarded>::try_from_op(|_| super::super::FAILURE).unwrap_err();
+
+        assert_eq!(error.what(), "MLX operation failed with status 1");
     }
 }

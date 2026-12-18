@@ -6,7 +6,7 @@ use std::marker::PhantomData;
 
 use crate::{error::Exception, Array};
 
-use super::{type_id_to_usize, Closure, Compiled, CompiledState, Guarded, VectorArray};
+use super::{Closure, Compiled, CompiledState, Guarded, VectorArray};
 
 /// Returns a compiled function that produces the same output as `f`.
 ///
@@ -18,15 +18,11 @@ pub fn compile<F, A, O, E>(
     shapeless: impl Into<Option<bool>>,
 ) -> impl for<'a> FnMut(F::Args<'a>) -> Result<O, Exception>
 where
-    F: Compile<A, O, E> + 'static + Copy,
+    F: Compile<A, O, E> + 'static,
 {
     let shapeless = shapeless.into().unwrap_or(false);
-    move |args| {
-        // NOTE: we have to place this here to avoid the lifetime issue
-        // `f.compile` will look up the cached compiled function so it shouldn't result in re-compilation
-        let mut compiled = f.compile(shapeless);
-        compiled.call_mut(args)
-    }
+    let mut compiled = f.compile(shapeless);
+    move |args| compiled.call_mut(args)
 }
 
 /// A trait for functions that can be compiled.
@@ -45,7 +41,7 @@ pub trait Compile<A, O, E>: Sized {
     type Args<'a>;
 
     /// Compiles the function.
-    fn compile<'args>(self, shapeless: bool) -> impl CallMut<Self::Args<'args>, O, E>;
+    fn compile(self, shapeless: bool) -> impl for<'args> CallMut<Self::Args<'args>, O, E>;
 }
 
 impl<F> Compile<&[Array], Vec<Array>, ()> for F
@@ -54,16 +50,13 @@ where
 {
     type Args<'a> = &'a [Array];
 
-    fn compile<'args>(self, shapeless: bool) -> impl CallMut<Self::Args<'args>, Vec<Array>, ()> {
-        let id = type_id_to_usize(&self);
-        let state = CompiledState {
-            f: self,
-
-            shapeless,
-            id,
-        };
-        Compiled {
-            f_marker: PhantomData::<F>,
+    fn compile(
+        self,
+        shapeless: bool,
+    ) -> impl for<'args> CallMut<Self::Args<'args>, Vec<Array>, ()> {
+        let state = CompiledState::new(self, shapeless);
+        Compiled::<F, _> {
+            f_marker: PhantomData,
             state,
         }
     }
@@ -75,15 +68,14 @@ where
 {
     type Args<'a> = &'a Array;
 
-    fn compile<'args>(mut self, shapeless: bool) -> impl CallMut<Self::Args<'args>, Array, ()> {
-        let id = type_id_to_usize(&self);
+    fn compile(mut self, shapeless: bool) -> impl for<'args> CallMut<Self::Args<'args>, Array, ()> {
         let f = move |args: &[Array]| -> Vec<Array> {
             let result = (self)(&args[0]);
             vec![result]
         };
-        let state = CompiledState { f, shapeless, id };
-        Compiled {
-            f_marker: PhantomData::<F>,
+        let state = CompiledState::new(f, shapeless);
+        Compiled::<F, _> {
+            f_marker: PhantomData,
             state,
         }
     }
@@ -95,15 +87,14 @@ where
 {
     type Args<'a> = (&'a Array, &'a Array);
 
-    fn compile<'args>(mut self, shapeless: bool) -> impl CallMut<Self::Args<'args>, Array, ()> {
-        let id = type_id_to_usize(&self);
+    fn compile(mut self, shapeless: bool) -> impl for<'args> CallMut<Self::Args<'args>, Array, ()> {
         let f = move |args: &[Array]| -> Vec<Array> {
             let result = (self)((&args[0], &args[1]));
             vec![result]
         };
-        let state = CompiledState { f, shapeless, id };
-        Compiled {
-            f_marker: PhantomData::<F>,
+        let state = CompiledState::new(f, shapeless);
+        Compiled::<F, _> {
+            f_marker: PhantomData,
             state,
         }
     }
@@ -115,15 +106,14 @@ where
 {
     type Args<'a> = (&'a Array, &'a Array, &'a Array);
 
-    fn compile<'args>(mut self, shapeless: bool) -> impl CallMut<Self::Args<'args>, Array, ()> {
-        let id = type_id_to_usize(&self);
+    fn compile(mut self, shapeless: bool) -> impl for<'args> CallMut<Self::Args<'args>, Array, ()> {
         let f = move |args: &[Array]| -> Vec<Array> {
             let result = (self)((&args[0], &args[1], &args[2]));
             vec![result]
         };
-        let state = CompiledState { f, shapeless, id };
-        Compiled {
-            f_marker: PhantomData::<F>,
+        let state = CompiledState::new(f, shapeless);
+        Compiled::<F, _> {
+            f_marker: PhantomData,
             state,
         }
     }
@@ -135,18 +125,13 @@ where
 {
     type Args<'a> = &'a [Array];
 
-    fn compile<'args>(
+    fn compile(
         self,
         shapeless: bool,
-    ) -> impl CallMut<Self::Args<'args>, Vec<Array>, Exception> {
-        let id = type_id_to_usize(&self);
-        let state = CompiledState {
-            f: self,
-            shapeless,
-            id,
-        };
-        Compiled {
-            f_marker: PhantomData::<F>,
+    ) -> impl for<'args> CallMut<Self::Args<'args>, Vec<Array>, Exception> {
+        let state = CompiledState::new(self, shapeless);
+        Compiled::<F, _> {
+            f_marker: PhantomData,
             state,
         }
     }
@@ -158,18 +143,17 @@ where
 {
     type Args<'a> = &'a Array;
 
-    fn compile<'args>(
+    fn compile(
         mut self,
         shapeless: bool,
-    ) -> impl CallMut<Self::Args<'args>, Array, Exception> {
-        let id = type_id_to_usize(&self);
+    ) -> impl for<'args> CallMut<Self::Args<'args>, Array, Exception> {
         let f = move |args: &[Array]| -> Result<Vec<Array>, Exception> {
             let result = (self)(&args[0])?;
             Ok(vec![result])
         };
-        let state = CompiledState { f, shapeless, id };
-        Compiled {
-            f_marker: PhantomData::<F>,
+        let state = CompiledState::new(f, shapeless);
+        Compiled::<F, _> {
+            f_marker: PhantomData,
             state,
         }
     }
@@ -181,18 +165,17 @@ where
 {
     type Args<'a> = (&'a Array, &'a Array);
 
-    fn compile<'args>(
+    fn compile(
         mut self,
         shapeless: bool,
-    ) -> impl CallMut<Self::Args<'args>, Array, Exception> {
-        let id = type_id_to_usize(&self);
+    ) -> impl for<'args> CallMut<Self::Args<'args>, Array, Exception> {
         let f = move |args: &[Array]| -> Result<Vec<Array>, Exception> {
             let result = (self)((&args[0], &args[1]))?;
             Ok(vec![result])
         };
-        let state = CompiledState { f, shapeless, id };
-        Compiled {
-            f_marker: PhantomData::<F>,
+        let state = CompiledState::new(f, shapeless);
+        Compiled::<F, _> {
+            f_marker: PhantomData,
             state,
         }
     }
@@ -204,18 +187,17 @@ where
 {
     type Args<'a> = (&'a Array, &'a Array, &'a Array);
 
-    fn compile<'args>(
+    fn compile(
         mut self,
         shapeless: bool,
-    ) -> impl CallMut<Self::Args<'args>, Array, Exception> {
-        let id = type_id_to_usize(&self);
+    ) -> impl for<'args> CallMut<Self::Args<'args>, Array, Exception> {
         let f = move |args: &[Array]| -> Result<Vec<Array>, Exception> {
             let result = (self)((&args[0], &args[1], &args[2]))?;
             Ok(vec![result])
         };
-        let state = CompiledState { f, shapeless, id };
-        Compiled {
-            f_marker: PhantomData::<F>,
+        let state = CompiledState::new(f, shapeless);
+        Compiled::<F, _> {
+            f_marker: PhantomData,
             state,
         }
     }
@@ -377,6 +359,30 @@ impl<F> CompiledState<F> {
     }
 }
 
+/// A compiled state of a plain `&[Array]` function, movable to another thread.
+///
+/// lumen-rs keeps these in process-wide `OnceLock<Mutex<Box<..>>>` statics, so the boxed
+/// variants below must be `Send`. [`CompiledState`] is not, for two parts that cannot be
+/// reached from here: the compile-cache handle is a weak reference that MLX lets any thread
+/// erase through (its entries sit behind a shared mutex, which is why MLX hands it out), and the
+/// state layout holds `Rc<str>` keys but is only ever filled by `compile_with_state`, so it is
+/// `None` for every state made by `compile_boxed_slice[_refs]`.
+struct SendState<F>(CompiledState<F>);
+
+// SAFETY: see the type's documentation; the closure itself is `Send` by the callers' bounds.
+unsafe impl<F: Send> Send for SendState<F> {}
+
+impl<F> SendState<F> {
+    // A method rather than field access: a closure that named `state.0` would capture only
+    // that field and lose the `Send` of the wrapper.
+    fn call(&mut self, args: &[impl AsRef<Array>]) -> Result<Vec<Array>, Exception>
+    where
+        F: FnMut(&[Array]) -> Result<Vec<Array>, Exception>,
+    {
+        self.0.fallible_call_mut(args)
+    }
+}
+
 /// Compile a fallible function and return a type-erased boxed closure.
 ///
 /// Unlike [`compile()`], which constructs a fresh `Compiled<F, G>` wrapper on
@@ -400,9 +406,8 @@ pub fn compile_boxed_slice<F>(
 where
     F: FnMut(&[Array]) -> Result<Vec<Array>, Exception> + 'static + Send,
 {
-    let id = type_id_to_usize(&f);
-    let mut state = CompiledState { f, shapeless, id };
-    Box::new(move |args: &[Array]| state.fallible_call_mut(args))
+    let mut state = SendState(CompiledState::new(f, shapeless));
+    Box::new(move |args: &[Array]| state.call(args))
 }
 
 /// Ref-variant of [`compile_boxed_slice`]. Returns a box whose argument is
@@ -425,19 +430,17 @@ pub fn compile_boxed_slice_refs<F>(
 where
     F: FnMut(&[Array]) -> Result<Vec<Array>, Exception> + 'static + Send,
 {
-    let id = type_id_to_usize(&f);
-    let mut state = CompiledState { f, shapeless, id };
-    Box::new(move |args: &[&Array]| state.fallible_call_mut(args))
+    let mut state = SendState(CompiledState::new(f, shapeless));
+    Box::new(move |args: &[&Array]| state.call(args))
 }
 
 #[cfg(test)]
 mod tests {
-    use core::panic;
-
     use crate::{
         array,
         error::Exception,
         ops::{multiply, ones},
+        test_utils::{assert_array_eq, tolerances},
         Array,
     };
 
@@ -447,41 +450,20 @@ mod tests {
         x + 1.0
     }
 
-    fn example_fn_3(x: f32) -> f32 {
-        x + 1.0
+    #[test]
+    fn compile_ids_are_unique_for_live_instances_of_the_same_type() {
+        let first = super::CompiledState::new(example_fn_0, false);
+        let second = super::CompiledState::new(example_fn_0, false);
+
+        assert_ne!(first.id, second.id);
     }
 
     #[test]
-    fn test_type_id_to_usize() {
-        // We would like to check that different functions that share the same signature can produce
-        // different ids
+    fn cloned_compile_state_gets_a_fresh_monotonic_id() {
+        let first = super::CompiledState::new(example_fn_0, false);
+        let cloned = super::CompiledState::clone(&first);
 
-        let example_fn_1 = |x: f32| x + 1.0;
-        let example_fn_2 = |x: f32| x + 1.0;
-
-        let mut ids = Vec::new();
-
-        ids.push(super::type_id_to_usize(&example_fn_0));
-
-        let id1 = super::type_id_to_usize(&example_fn_1);
-        if ids.contains(&id1) {
-            panic!("id1 already exists");
-        }
-        ids.push(id1);
-
-        let id2 = super::type_id_to_usize(&example_fn_2);
-        if ids.contains(&id2) {
-            panic!("id2 already exists");
-        }
-        ids.push(id2);
-
-        let id3 = super::type_id_to_usize(&example_fn_3);
-        if ids.contains(&id3) {
-            panic!("id3 already exists");
-        }
-        ids.push(id3);
-
-        assert_eq!(ids.len(), 4);
+        assert!(cloned.id > first.id);
     }
 
     #[test]
@@ -501,10 +483,10 @@ mod tests {
         // evaluate compiled
         let r2 = compiled(&args).unwrap().drain(0..1).next().unwrap();
 
-        assert_eq!(&r1, &r2);
+        assert_array_eq(&r1, &r2, tolerances::EXACT.rtol, tolerances::EXACT.atol);
 
         let r3 = compiled(&args).unwrap().drain(0..1).next().unwrap();
-        assert_eq!(&r1, &r3);
+        assert_array_eq(&r1, &r3, tolerances::EXACT.rtol, tolerances::EXACT.atol);
     }
 
     #[test]
@@ -525,10 +507,10 @@ mod tests {
         let mut compiled = compile(f, None);
         let r2 = compiled(&args).unwrap().drain(0..1).next().unwrap();
 
-        assert_eq!(&r1, &r2);
+        assert_array_eq(&r1, &r2, tolerances::EXACT.rtol, tolerances::EXACT.atol);
 
         let r3 = compiled(&args).unwrap().drain(0..1).next().unwrap();
-        assert_eq!(&r1, &r3);
+        assert_array_eq(&r1, &r3, tolerances::EXACT.rtol, tolerances::EXACT.atol);
 
         // Error case
         let a = array!([1.0, 2.0, 3.0]);
@@ -569,10 +551,10 @@ mod tests {
         let mut compiled = compile(f, None);
         let r2 = compiled(&i).unwrap();
 
-        assert_eq!(&r1, &r2);
+        assert_array_eq(&r1, &r2, tolerances::EXACT.rtol, tolerances::EXACT.atol);
 
         let r3 = compiled(&i).unwrap();
-        assert_eq!(&r1, &r3);
+        assert_array_eq(&r1, &r3, tolerances::EXACT.rtol, tolerances::EXACT.atol);
     }
 
     #[test]
@@ -589,10 +571,10 @@ mod tests {
         let mut compiled = compile(f, None);
         let r2 = compiled((&i1, &i2)).unwrap();
 
-        assert_eq!(&r1, &r2);
+        assert_array_eq(&r1, &r2, tolerances::EXACT.rtol, tolerances::EXACT.atol);
 
         let r3 = compiled((&i1, &i2)).unwrap();
-        assert_eq!(&r1, &r3);
+        assert_array_eq(&r1, &r3, tolerances::EXACT.rtol, tolerances::EXACT.atol);
     }
 
     #[test]
@@ -610,9 +592,9 @@ mod tests {
         // evaluate compiled
         let r2 = compiled((&i1, &i2, &i3)).unwrap();
 
-        assert_eq!(&r1, &r2);
+        assert_array_eq(&r1, &r2, tolerances::EXACT.rtol, tolerances::EXACT.atol);
 
         let r3 = compiled((&i1, &i2, &i3)).unwrap();
-        assert_eq!(&r1, &r3);
+        assert_array_eq(&r1, &r3, tolerances::EXACT.rtol, tolerances::EXACT.atol);
     }
 }

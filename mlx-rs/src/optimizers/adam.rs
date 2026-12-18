@@ -15,7 +15,7 @@ generate_builder! {
     ///
     /// Please refer to the original paper for more details:
     ///
-    /// [1]: Kingma, D.P. and Ba, J., 2015. Adam: A method for stochastic optimization. ICLR 2015.
+    /// \[1\]: Kingma, D.P. and Ba, J., 2015. Adam: A method for stochastic optimization. ICLR 2015.
     #[derive(Debug, Clone, Buildable)]
     #[buildable(root = crate)]
     #[builder(
@@ -124,27 +124,7 @@ pub(super) fn adam_apply_single(
 }
 
 impl Updatable for Adam {
-    fn updatable_states_len(&self) -> usize {
-        self.state.len() * 2
-    }
-
-    fn updatable_states(&self) -> impl IntoIterator<Item = &Array> {
-        use itertools::Itertools;
-
-        self.state
-            .iter()
-            .sorted_by(|a, b| a.0.cmp(b.0))
-            .flat_map(|(_, (v, u))| vec![v, u])
-    }
-
-    fn updatable_states_mut(&mut self) -> impl IntoIterator<Item = &mut Array> {
-        use itertools::Itertools;
-
-        self.state
-            .iter_mut()
-            .sorted_by(|a, b| a.0.cmp(b.0))
-            .flat_map(|(_, (v, u))| vec![v, u])
-    }
+    optimizer_updatable_state_methods!();
 }
 
 impl_updatable_for_mut_optimizer!(Adam);

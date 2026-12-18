@@ -12,12 +12,12 @@ use crate::{
 use super::*;
 
 generate_builder! {
-    /// The Adamax optimizer, a variant of Adam based on the infinity norm [1].
+    /// The Adamax optimizer, a variant of Adam based on the infinity norm \[1\].
     ///
     /// Our Adam implementation follows the original paper and omits the bias
     /// correction in the first and second moment estimates. In detail,
     ///
-    /// [1]: Kingma, D.P. and Ba, J., 2015. Adam: A method for stochastic optimization. ICLR 2015.
+    /// \[1\]: Kingma, D.P. and Ba, J., 2015. Adam: A method for stochastic optimization. ICLR 2015.
     #[derive(Debug, Clone, Buildable)]
     #[buildable(root = crate)]
     #[builder(
@@ -100,27 +100,7 @@ impl Optimizer for Adamax {
 }
 
 impl Updatable for Adamax {
-    fn updatable_states_len(&self) -> usize {
-        self.state.len() * 2
-    }
-
-    fn updatable_states(&self) -> impl IntoIterator<Item = &Array> {
-        use itertools::Itertools;
-
-        self.state
-            .iter()
-            .sorted_by(|a, b| a.0.cmp(b.0))
-            .flat_map(|(_, (v, u))| vec![v, u])
-    }
-
-    fn updatable_states_mut(&mut self) -> impl IntoIterator<Item = &mut Array> {
-        use itertools::Itertools;
-
-        self.state
-            .iter_mut()
-            .sorted_by(|a, b| a.0.cmp(b.0))
-            .flat_map(|(_, (v, u))| vec![v, u])
-    }
+    optimizer_updatable_state_methods!();
 }
 
 impl_updatable_for_mut_optimizer!(Adamax);

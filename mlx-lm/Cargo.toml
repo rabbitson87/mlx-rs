@@ -1,30 +1,72 @@
 [package]
 name = "mlx-lm"
-version = "0.0.1"
+version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 authors.workspace = true
 repository.workspace = true
 keywords.workspace = true
 categories.workspace = true
 license.workspace = true
-documentation.workspace = true
-description = "Rust implementation of mlx-lm"
+documentation = "https://oxiglade.github.io/mlx-rs/mlx_lm/"
+description = "Synchronous language model inference with MLX"
+publish = false
+
+[features]
+default = []
+hf-hub = ["dep:hf-hub", "dep:sha2", "dep:hex"]
+oracle-hooks = []
 
 [dependencies]
-# Local dependencies
-mlx-rs.workspace = true
-mlx-macros.workspace = true
-mlx-lm-utils.workspace = true
-
-# External dependencies
+mlx-rs = { workspace = true, default-features = true }
+mlx-sys.workspace = true
 serde = { version = "1", features = ["derive"] }
-anyhow = "1"
-tokenizers = { version = "0.22.0", features = ["http"] } 
-clap = { version = "4", features = ["derive"] }
-idna_adapter = "1.2" 
-thiserror = "2"
+serde_json = { version = "1.0.129", features = ["float_roundtrip"] }
+thiserror.workspace = true
+safetensors.workspace = true
+tokenizers = { version = "0.23", default-features = false, features = ["onig"] }
+minijinja = { version = "3", features = ["serde", "preserve_order"] }
+minijinja-contrib = { version = "3", features = ["pycompat"] }
+hf-hub = { version = "0.4", optional = true, default-features = false, features = ["ureq"] }
+sha2 = { version = "0.11", optional = true }
+hex = { version = "0.4", optional = true }
+
+[build-dependencies]
+cc.workspace = true
 serde_json = "1"
-minijinja = "2"
+shlex = "1"
 
 [dev-dependencies]
-lazy_static = "1"
+anyhow = "1"
+tempfile.workspace = true
+
+[[test]]
+name = "parity"
+path = "tests/parity.rs"
+required-features = ["oracle-hooks"]
+
+[[test]]
+name = "sentinel"
+path = "tests/sentinel.rs"
+required-features = ["oracle-hooks"]
+
+[[test]]
+name = "hub_offline"
+path = "tests/hub_offline.rs"
+required-features = ["hf-hub"]
+
+[[test]]
+name = "generation_ffi"
+path = "tests/generation_ffi.rs"
+
+[[example]]
+name = "worker"
+path = "examples/worker.rs"
+
+[[test]]
+name = "real_checkpoints"
+path = "tests/real_checkpoints.rs"
+
+[[example]]
+name = "benchmark"
+path = "examples/benchmark.rs"

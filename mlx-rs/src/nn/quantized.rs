@@ -93,19 +93,30 @@ impl QuantizedEmbeddingBuilder {
     }
 
     /// Convenience method to build a new [`QuantizedEmbedding`] with an existing weight matrix
-    pub fn build_with_weight(self, weight: Array) -> Result<QuantizedEmbedding, Exception> {
+    pub fn build_with_weight(
+        self,
+        weight: impl AsRef<Array>,
+    ) -> Result<QuantizedEmbedding, Exception> {
         let group_size = self.group_size;
         let bits = self.bits;
-        build_quantized_embedding_inner(weight, group_size, bits)
+        build_quantized_embedding_inner(weight.as_ref(), group_size, bits)
     }
 }
 
 fn build_quantized_embedding_inner(
-    weight: Array,
+    weight: &Array,
     group_size: i32,
     bits: i32,
 ) -> Result<QuantizedEmbedding, Exception> {
-    let (quantized_weight, scales, biases) = ops::quantize(&weight, group_size, bits)?;
+    let (quantized_weight, scales, biases) = ops::quantize(
+        weight,
+        ops::QuantizeOptions {
+            group_size: Some(group_size),
+            bits: Some(bits),
+            ..Default::default()
+        },
+    )?;
+    let biases = biases.expect("affine quantization returns biases");
 
     let inner = Embedding {
         weight: Param::new(quantized_weight),
@@ -159,7 +170,7 @@ impl QuantizedEmbedding {
     ) -> Result<Self, Exception> {
         let group_size = group_size.into().unwrap_or(Self::DEFAULT_GROUP_SIZE);
         let bits = bits.into().unwrap_or(Self::DEFAULT_BITS);
-        build_quantized_embedding_inner(embedding.weight.value, group_size, bits)
+        build_quantized_embedding_inner(&embedding.weight.value, group_size, bits)
     }
 
     /// Call the embedding layer as a linear layer.
@@ -172,10 +183,14 @@ impl QuantizedEmbedding {
             &self.inner.weight,
             &self.scales,
             self.biases.as_ref(),
-            true,
-            self.group_size,
-            self.bits,
+            ops::QuantizedMatmulOptions {
+                transpose: true,
+                group_size: Some(self.group_size),
+                bits: Some(self.bits),
+                ..Default::default()
+            },
         )
+        .map_err(Into::into)
     }
 }
 
@@ -198,7 +213,16 @@ impl Module<&Array> for QuantizedEmbedding {
         let scales = self.scales.index(&x);
         let biases = self.biases.index(&x);
 
-        let out = dequantize(&w, &scales, &biases, self.group_size, self.bits)?;
+        let out = dequantize(
+            &w,
+            &scales,
+            &biases,
+            ops::DequantizeOptions {
+                group_size: Some(self.group_size),
+                bits: Some(self.bits),
+                ..Default::default()
+            },
+        )?;
 
         let ret_shape = s.iter().copied().chain(once(-1)).collect::<Vec<_>>();
         out.reshape(&ret_shape)
@@ -257,7 +281,15 @@ fn build_quantized_linear_inner(
     group_size: i32,
     bits: i32,
 ) -> Result<QuantizedLinear, Exception> {
-    let (quantized_weight, scales, biases) = ops::quantize(&weight, group_size, bits)?;
+    let (quantized_weight, scales, biases) = ops::quantize(
+        &weight,
+        ops::QuantizeOptions {
+            group_size: Some(group_size),
+            bits: Some(bits),
+            ..Default::default()
+        },
+    )?;
+    let biases = biases.expect("affine quantization returns biases");
 
     let inner = Linear {
         weight: Param::new(quantized_weight),
@@ -370,9 +402,12 @@ impl Module<&Array> for QuantizedLinear {
             &self.inner.weight,
             &self.scales,
             self.biases.as_ref(),
-            true,
-            self.group_size,
-            self.bits,
+            ops::QuantizedMatmulOptions {
+                transpose: true,
+                group_size: Some(self.group_size),
+                bits: Some(self.bits),
+                ..Default::default()
+            },
         )?;
         if let Some(bias) = &self.inner.bias.value {
             x = x.add(bias)?;
@@ -382,5 +417,29 @@ impl Module<&Array> for QuantizedLinear {
 
     fn training_mode(&mut self, mode: bool) {
         self.inner.training_mode(mode);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_build_with_borrowed_weight() {
+        let weight = crate::ops::arange::<_, f32>(None, 256, None)
+            .unwrap()
+            .reshape(&[4, 64])
+            .unwrap();
+        let borrowed = QuantizedEmbeddingBuilder::new(4, 64)
+            .build_with_weight(&weight)
+            .unwrap();
+        let owned = QuantizedEmbeddingBuilder::new(4, 64)
+            .build_with_weight(weight.clone())
+            .unwrap();
+        assert_eq!(
+            borrowed.inner.weight.to_vec_exact::<u32>().unwrap(),
+            owned.inner.weight.to_vec_exact::<u32>().unwrap()
+        );
+        assert_eq!(weight.shape(), &[4, 64]);
     }
 }

@@ -12,7 +12,7 @@ generate_builder! {
     ///
     /// Please refer to the original paper for more details:
     ///
-    /// [1]: Duchi, J., Hazan, E. and Singer, Y., 2011. Adaptive subgradient methods for online
+    /// \[1\]: Duchi, J., Hazan, E. and Singer, Y., 2011. Adaptive subgradient methods for online
     ///     learning and stochastic optimization. JMLR 2011.
     #[derive(Debug, Clone, Buildable)]
     #[buildable(root = crate)]
@@ -85,27 +85,7 @@ impl Optimizer for AdaGrad {
 }
 
 impl Updatable for AdaGrad {
-    fn updatable_states_len(&self) -> usize {
-        self.state.len()
-    }
-
-    fn updatable_states(&self) -> impl IntoIterator<Item = &Array> {
-        use itertools::Itertools;
-
-        self.state
-            .iter()
-            .sorted_by(|a, b| a.0.cmp(b.0))
-            .map(|(_, v)| v)
-    }
-
-    fn updatable_states_mut(&mut self) -> impl IntoIterator<Item = &mut Array> {
-        use itertools::Itertools;
-
-        self.state
-            .iter_mut()
-            .sorted_by(|a, b| a.0.cmp(b.0))
-            .map(|(_, v)| v)
-    }
+    optimizer_updatable_state_methods!();
 }
 
 impl_updatable_for_mut_optimizer!(AdaGrad);

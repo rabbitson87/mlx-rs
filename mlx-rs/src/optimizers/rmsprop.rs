@@ -12,9 +12,9 @@ use crate::{error::RmsPropBuildError, utils::get_mut_or_insert_with};
 use super::*;
 
 generate_builder! {
-    /// The RMSprop optimizer [1].
+    /// The RMSprop optimizer \[1\].
     ///
-    /// [1]: Tieleman, T. and Hinton, G. 2012. Lecture 6.5-rmsprop, coursera: Neural networks for
+    /// \[1\]: Tieleman, T. and Hinton, G. 2012. Lecture 6.5-rmsprop, coursera: Neural networks for
     ///     machine learning
     #[derive(Debug, Clone, Buildable)]
     #[buildable(root = crate)]
@@ -112,27 +112,7 @@ impl Optimizer for RmsProp {
 }
 
 impl Updatable for RmsProp {
-    fn updatable_states_len(&self) -> usize {
-        self.state.len()
-    }
-
-    fn updatable_states(&self) -> impl IntoIterator<Item = &Array> {
-        use itertools::Itertools;
-
-        self.state
-            .iter()
-            .sorted_by(|a, b| a.0.cmp(b.0))
-            .map(|(_, v)| v)
-    }
-
-    fn updatable_states_mut(&mut self) -> impl IntoIterator<Item = &mut Array> {
-        use itertools::Itertools;
-
-        self.state
-            .iter_mut()
-            .sorted_by(|a, b| a.0.cmp(b.0))
-            .map(|(_, v)| v)
-    }
+    optimizer_updatable_state_methods!();
 }
 
 impl_updatable_for_mut_optimizer!(RmsProp);

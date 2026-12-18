@@ -9,14 +9,14 @@ use crate::{
 use super::*;
 
 generate_builder! {
-    /// The Lion optimizer [1].
+    /// The Lion optimizer \[1\].
     ///
     /// Since updates are computed through the sign operation, they tend to have larger norm than
     /// for other optimizers such as SGD and Adam. We recommend a learning rate that is 3-10x
     /// smaller than AdamW and a weight decay 3-10x larger than AdamW to maintain the strength `(lr
     /// * wd)`. Our Lion implementation follows the original paper. In detail,
     ///
-    /// [1]: Chen, X. Symbolic Discovery of Optimization Algorithms. arXiv preprint
+    /// \[1\]: Chen, X. Symbolic Discovery of Optimization Algorithms. arXiv preprint
     ///     arXiv:2302.06675.
     #[derive(Debug, Clone, Buildable)]
     #[buildable(root = crate)]
@@ -105,27 +105,7 @@ impl Optimizer for Lion {
 }
 
 impl Updatable for Lion {
-    fn updatable_states_len(&self) -> usize {
-        self.state.len()
-    }
-
-    fn updatable_states(&self) -> impl IntoIterator<Item = &Array> {
-        use itertools::Itertools;
-
-        self.state
-            .iter()
-            .sorted_by(|a, b| a.0.cmp(b.0))
-            .map(|(_, v)| v)
-    }
-
-    fn updatable_states_mut(&mut self) -> impl IntoIterator<Item = &mut Array> {
-        use itertools::Itertools;
-
-        self.state
-            .iter_mut()
-            .sorted_by(|a, b| a.0.cmp(b.0))
-            .map(|(_, v)| v)
-    }
+    optimizer_updatable_state_methods!();
 }
 
 impl_updatable_for_mut_optimizer!(Lion);

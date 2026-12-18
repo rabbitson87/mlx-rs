@@ -7,10 +7,10 @@ use crate::{
     ops::{
         addmm,
         indexing::{Ellipsis, IndexOp},
-        matmul, sigmoid, split, stack_axis, tanh, tanh_device,
+        matmul, sigmoid, split_equal, stack, tanh,
     },
     random::uniform,
-    Array, Stream,
+    with_stream, Array, Stream,
 };
 use mlx_internal_macros::{generate_builder, Buildable, Builder};
 use mlx_macros::ModuleParameters;
@@ -86,7 +86,7 @@ fn build_rnn(builder: RnnBuilder) -> Result<Rnn, Exception> {
     let hidden_size = builder.hidden_size;
     let non_linearity = builder
         .non_linearity
-        .unwrap_or_else(|| Arc::new(|x, d| tanh_device(x, d)));
+        .unwrap_or_else(|| Arc::new(|x, d| with_stream(d, || tanh(x))));
 
     let scale = 1.0 / (input_size as f32).sqrt();
     let wxh = uniform::<_, f32>(-scale, scale, &[hidden_size, input_size], None)?;
@@ -143,11 +143,11 @@ impl Rnn {
                 None => x.index((Ellipsis, index, 0..)),
             };
 
-            let hidden = (self.non_linearity)(&hidden, &Stream::default())?;
+            let hidden = (self.non_linearity)(&hidden, &Stream::thread_local_or_default())?;
             all_hidden.push(hidden);
         }
 
-        stack_axis(&all_hidden[..], -2)
+        stack(&all_hidden[..], -2)
     }
 }
 
@@ -329,7 +329,7 @@ impl Gru {
 
             rz = sigmoid(&rz)?;
 
-            let parts = split(&rz, 2, -1)?;
+            let parts = split_equal(&rz, 2, -1)?;
             let r = &parts[0];
             let z = &parts[1];
 
@@ -351,7 +351,7 @@ impl Gru {
             all_hidden.push(hidden);
         }
 
-        stack_axis(&all_hidden[..], -2)
+        stack(&all_hidden[..], -2)
     }
 }
 
@@ -537,7 +537,7 @@ impl Lstm {
                 ifgo = addmm(&ifgo, hidden, self.wh.t(), None, None)?;
             }
 
-            let pieces = split(&ifgo, 4, -1)?;
+            let pieces = split_equal(&ifgo, 4, -1)?;
 
             let i = sigmoid(&pieces[0])?;
             let f = sigmoid(&pieces[1])?;
@@ -555,10 +555,7 @@ impl Lstm {
             all_cell.push(cell);
         }
 
-        Ok((
-            stack_axis(&all_hidden[..], -2)?,
-            stack_axis(&all_cell[..], -2)?,
-        ))
+        Ok((stack(&all_hidden[..], -2)?, stack(&all_cell[..], -2)?))
     }
 }
 
@@ -580,9 +577,30 @@ where
 // The uint tests below are ported from the python codebase
 #[cfg(test)]
 mod tests {
-    use crate::{builder::Builder, ops::maximum_device, random::normal};
+    use crate::{builder::Builder, ops::maximum, random::normal};
 
     use super::*;
+
+    #[test]
+    fn rnn_activation_uses_scoped_stream() {
+        let stream = Stream::new_with_device(&crate::Device::cpu());
+        assert_ne!(stream, Stream::default());
+        with_stream(&stream, || {
+            let expected = stream.get_index().unwrap();
+            let nonlinearity = move |x: &Array, actual: &Stream| {
+                assert_eq!(actual.get_index().unwrap(), expected);
+                with_stream(actual, || tanh(x))
+            };
+            let mut layer = RnnBuilder::new(2, 3)
+                .non_linearity(Arc::new(nonlinearity) as Arc<NonLinearity>)
+                .build()
+                .unwrap();
+            let input = Array::ones::<f32>(&[1, 2]).unwrap();
+            let output = layer.step(&input, None).unwrap();
+            output.eval().unwrap();
+            assert_eq!(output.shape(), &[1, 3]);
+        });
+    }
 
     #[test]
     fn test_rnn() {
@@ -592,7 +610,7 @@ mod tests {
         let h_out = layer.forward(RnnInput::from(&inp)).unwrap();
         assert_eq!(h_out.shape(), &[2, 25, 12]);
 
-        let nonlinearity = |x: &Array, d: &Stream| maximum_device(x, array!(0.0), d);
+        let nonlinearity = |x: &Array, d: &Stream| with_stream(d, || maximum(x, array!(0.0)));
         let mut layer = RnnBuilder::new(5, 12)
             .bias(false)
             .non_linearity(Arc::new(nonlinearity) as Arc<NonLinearity>)

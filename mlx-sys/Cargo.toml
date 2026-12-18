@@ -1,10 +1,6 @@
 [package]
 name = "mlx-sys"
-version = "0.2.0" # mlx-sys version should follow that of mlx-c
-# Declared so dependents' build scripts run after this one and receive
-# `DEP_MLX_METALLIB` (see build.rs) — a crate that embeds the kernel library
-# otherwise races the MLX build for it.
-links = "mlx"
+version = "0.8.0"
 authors.workspace = true
 edition.workspace = true
 
@@ -14,6 +10,8 @@ keywords.workspace = true
 categories.workspace = true
 license.workspace = true
 readme = "README.md"
+# Exposes build-script metadata to dependents as DEP_MLX_* (see README.md).
+links = "mlx"
 
 [package.metadata.docs.rs]
 targets = [
@@ -27,6 +25,7 @@ default = ["accelerate", "metal"]
 
 accelerate = []
 metal = []
+metal-jit = ["metal"]
 
 [dependencies]
 
